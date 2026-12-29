@@ -1,0 +1,18 @@
+id = "gray/hyrule-achievements-cosmetics"
+name = "Hyrule Achievements - Cosmetics"
+version = "1.2.0"
+description = "Part of Hyrule Achievements. It puts the cosmetics you choose in the shop on Link and takes the rupees they cost. Nothing else in your game changes. The colours are based on the game's own textures."
+author = "Gray"
+license = "GPL-3.0-or-later"
+sourceCode = "https://github.com/Gray070886/hyrule-achievements"
+icon = "media/icon.png"
+images = ["media/1.jpg", "media/2.jpg", "media/3.jpg", "media/4.jpg", "media/5.jpg", "media/6.jpg", "media/7.jpg", "media/8.jpg"]
+longDescription = "DESCRIPTION.md"
+dependencies = ["longshot >= 4.2.0"]
+minNightly = 1539
+api = "0.1"
+runtime = "js"
+entry = "src/main.ts"
+multiplayer = "all"
+content = "src/content.ts"
+permissions = ["content.add", "state.read", "state.write"]
