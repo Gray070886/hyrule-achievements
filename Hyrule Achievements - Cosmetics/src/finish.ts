@@ -52,3 +52,7 @@ export function linkWrites(targets: readonly [string, boolean][], read: (name: s
   const changes = targets.map(([name, on]): [string, number] => [name, on ? 1 : 0]).filter(([name, value]) => read(name) !== value);
   return [...changes.filter(([, value]) => value === 1), ...changes.filter(([, value]) => value === 0)];
 }
+
+/** What is left after the whole bill, or null when it cannot be paid in full. */
+export const afterPayment = (balance: unknown, due: number): number | null =>
+  typeof balance === "number" && Number.isInteger(balance) && balance >= due ? balance - due : null;

@@ -3,7 +3,7 @@ import { emit, event, running } from "longshot/mods";
 import { set as setPlayer } from "longshot/player";
 import { json } from "longshot/files";
 import log from "longshot/log";
-import { bootsBare, desiredGlow, handsBare, kokiriWorn, linkTargets, linkWrites, surfaceTargets, youngTargets, SHIELD, SWORD, type Tunic } from "./finish.ts";
+import { afterPayment, bootsBare, desiredGlow, handsBare, kokiriWorn, linkTargets, linkWrites, surfaceTargets, youngTargets, SHIELD, SWORD, type Tunic } from "./finish.ts";
 
 const owner = "gray/hyrule-achievements";
 let cosmetic = false, requested = false, warned = false, wait = 0;
@@ -79,7 +79,10 @@ update.on(() => {
   const due = bill;
   bill = undefined;
   try {
-    if (!setPlayer({ rupees: Math.max(0, flags.get("PlayerStatus.CurrentRupee") - due.amount) })) return;
+    // Too few rupees, or a balance that cannot be read: nothing is taken and nothing is called paid.
+    // The shop keeps the bill open and asks again.
+    const left = afterPayment(flags.get("PlayerStatus.CurrentRupee"), due.amount);
+    if (left === null || !setPlayer({ rupees: left })) return;
     settled = due.id;
     emit("rupeePaid", due.id);
   } catch (error) {
