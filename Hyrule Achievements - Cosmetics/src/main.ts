@@ -3,7 +3,7 @@ import { emit, event, running } from "longshot/mods";
 import { set as setPlayer } from "longshot/player";
 import { json } from "longshot/files";
 import log from "longshot/log";
-import { afterPayment, bootsBare, desiredGlow, handsBare, kokiriWorn, linkTargets, linkWrites, surfaceTargets, youngTargets, SHIELD, SWORD, type Tunic } from "./finish.ts";
+import { afterPayment, bootsBare, desiredGlow, handsBare, kokiriWorn, linkTargets, linkWrites, reallyWorn, surfaceTargets, youngTargets, SHIELD, SWORD, type Tunic } from "./finish.ts";
 
 const owner = "gray/hyrule-achievements";
 let cosmetic = false, requested = false, warned = false, wait = 0;
@@ -109,6 +109,7 @@ update.on(() => {
 function worn<T>(read: () => T): T | null {
   try { return read(); } catch { return null; }
 }
+const wears = (slot: string) => reallyWorn(worn(() => flags.text("PlayerStatus." + slot)), flag => worn(() => flags.get(flag)));
 // Link himself: a tunic colour or Dark Link, following the tunics, boots and gauntlets he wears.
 update.on(() => {
   const game = state();
@@ -120,9 +121,9 @@ update.on(() => {
     else if (flags.get(":YoungDark") === 1) link.restore = 60;
     else if (link.restore > 0) link.restore--;
     const targets = linkTargets({ tunic, dark: link.dark,
-      outfit: kokiriWorn(worn(() => flags.text("PlayerStatus.EquipArmor"))),
-      boots: bootsBare(worn(() => flags.text("PlayerStatus.EquipBoot")), worn(() => flags.get("PlayerStatus.IsActiveBoot"))),
-      gloves: handsBare(worn(() => flags.text("PlayerStatus.EquipHandArmor"))) });
+      outfit: kokiriWorn(wears("EquipArmor")),
+      boots: bootsBare(wears("EquipBoot"), worn(() => flags.get("PlayerStatus.IsActiveBoot"))),
+      gloves: handsBare(wears("EquipHandArmor")) });
     for (const [name, value] of linkWrites([...targets, ...youngTargets(tunic, link.dark, link.restore > 0)], name => flags.get(name) ?? -1)) {
       if (!flags.set(name, value)) break;
     }

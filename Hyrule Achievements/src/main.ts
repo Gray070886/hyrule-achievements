@@ -41,6 +41,7 @@ import { CUCCO_WELL, DAMPE, DAMPE_READY, DAMPE_TOUR, dampeSpeaks, DAYBREAK_WEB, 
 import { ARCHERY_ALL, ARCHERY_AWARDS, ARCHERY_CLEAN, ARCHERY_MAP, ARCHERY_POT, ARCHERY_PROGRESS, ARCHERY_SCORE, ArcheryRound, ARROWS, TARGETS } from "./horseback-archery.ts";
 import { GOSSIP_ALL, GOSSIP_LEDGER, GOSSIP_STONES, GROTTO_LEDGER, GROTTOS, GROTTOS_ALL, GrottoVisit, IN_GROTTO, stoneAt } from "./hidden-places.ts";
 import { JOURNEY_AWARDS, MICROPHONE_LEDGER, NAYRU_SHELTER, SONG_MICROPHONE, SONGS, SONGS_MICROPHONE, WARP_LEDGER, WARP_SONGS, WarpJourney, WARPS_ALL } from "./song-journeys.ts";
+import { FEATS, Feats } from "./feats.ts";
 import { MASTERY, masteryReady, SAVED_SETS, SavedSets } from "./saved-sets.ts";
 import { COURSE_CLEAN, COURSE_BEST, COURSE_MAP, COURSE_FLAGS, CourseHistory } from "./course-history.ts";
 
@@ -109,6 +110,7 @@ function observeFlags(locked: Set<string>, refreshLegacy: (id: string) => void, 
   let armorReadWarned = false;
   const encounters = ENCOUNTER_RULES.filter(({ id, restriction, actorStart }) => locked.has(id)
     && (restriction !== "tunic" || equipmentAvailable)
+    && (restriction !== "sword" || has("actors.damaged"))
     && (!actorStart || (has("actors.spawned") && has("actors.info")
       && (!actorStart.behaviour || actorStart.point || actorStart.points?.length || has("actors.info.behaviour")))))
     .map((rule) => ({ rule, history: new EncounterHistory(rule.restriction), actorStarted: false }));
@@ -283,6 +285,7 @@ function observeFlags(locked: Set<string>, refreshLegacy: (id: string) => void, 
   const web = new WebSong();
   const ruto = new RutoCarry();
   const resetInteractions = () => { sign.reset(); fire.reset(); well.reset(); sprout.reset(); grotto.reset(); archery.reset(); web.reset(); ruto.reset(); };
+  const newSave = () => { resetInteractions(); feats.newSave(); };
   const award = (id: string, frame: number) => { if (!stopped && locked.has(id)) unlock(id, frame); };
   try {
     if (locked.has(SIGN_REPAIR) && has("game.songPlayed")) songPlayed.on(({ song, frame }) => sign.play(song, frame));
@@ -373,7 +376,7 @@ function observeFlags(locked: Set<string>, refreshLegacy: (id: string) => void, 
         if (grottosSeen.size === GROTTOS.length) award(GROTTOS_ALL, frame);
       }
     }
-    if (frame % 10 || !has("game.flags.text") || !maskAwards.some(id => locked.has(id))) return;
+    if (frame % 10 || !has("game.flags.text") || (!maskAwards.some(id => locked.has(id)) && !feats.needsMask)) return;
     mask = known("PlayerStatus.IsActiveHeadArmor") === 1 ? flags.text("PlayerStatus.EquipHeadArmor") ?? "" : "";
     // Anyone may think aloud, so every animation is heard, but only while the Mask of Truth is worn.
     const listen = mask === MASK_TRUTH && locked.has(MIND_READER) && has("actors.animated");
@@ -382,7 +385,10 @@ function observeFlags(locked: Set<string>, refreshLegacy: (id: string) => void, 
     });
     if (!listen && thoughts) { thoughts.off(); thoughts = undefined; }
   }
+  let featsFault = false;
+  const feats = new Feats(locked, global, { award, known, live: songContext, mask: () => mask === MASK_TRUTH });
   function observeInteractions(frame: number, map: string): void {
+    if (feats.open && !featsFault) try { feats.sample(frame, map); } catch (error) { featsFault = true; log.error("HA feats suspended", String(error)); }
     observeHidden(frame, map);
     observeArchery(frame, map);
     if (locked.has(SIGN_REPAIR) && map.startsWith("KakarikoVillage")) {
@@ -1228,7 +1234,7 @@ function observeFlags(locked: Set<string>, refreshLegacy: (id: string) => void, 
     log.info("HA save loaded", slot);
     savedSets.reset();
     journey.reset();
-    resetInteractions();
+    newSave();
     ending.reset();
     desert.reset();
     stones.reset(); resetSages(); resetTime();
@@ -1240,6 +1246,7 @@ function observeFlags(locked: Set<string>, refreshLegacy: (id: string) => void, 
     if (!stopped) {
       journey.loading();
       resetInteractions();
+      feats.leave();
       ending.reset();
       if (locked.has(DESERT_CROSSING)) desert.loading(from);
       stones.loading(from);
@@ -1277,7 +1284,7 @@ function observeFlags(locked: Set<string>, refreshLegacy: (id: string) => void, 
         if (stopped) return;
       }
       if (game.mode === "title" || game.mode === "loading" || game.loading || !game.map) {
-        if (game.mode === "title") { savedSets.reset(); journey.reset(); resetInteractions(); }
+        if (game.mode === "title") { savedSets.reset(); journey.reset(); newSave(); }
         if (game.mode === "title") { desert.reset(); dreamGanon = false; stones.reset(); resetSages(); resetTime(); }
         else if (!game.loading && game.mode !== "loading" && !game.map) { desert.reset(); stones.reset(); resetSages(); resetTime(); }
         invalidate("title, loading or missing map");
@@ -1423,6 +1430,8 @@ function observeFlags(locked: Set<string>, refreshLegacy: (id: string) => void, 
           }
           if (history.sample({ start: rule.falling ? 1 - start : start, victory: flags.get(rule.victory),
             life: flags.get("PlayerStatus.Life"), armor,
+            foul: rule.restriction === "lens" ? flags.get("PlayerStatus.IsActiveGlassTruth")
+              : rule.restriction === "sword" ? feats.takeSwordHit() : undefined,
             finishing: rule.finishing ? flags.get(rule.finishing) : undefined })) unlock(rule.id, frame);
         } catch (error) {
           if (!(error instanceof UnknownNameError)) throw error;
@@ -1699,7 +1708,7 @@ function start(): void {
   }
 
   const locked = new Set<string>();
-  const implemented = new Set([...RULES.map((rule) => rule.id), ...BOTTLE_HANDOVERS.map(source => source.id), ...HEART_PIECE_AWARDS, ...ENCOUNTER_RULES.map(({ id }) => id), LAB_DIVE, MILK_COW_SONG, CUCCO_REVENGE, CASTLE_WINDOW, BUTTERFLY_FAIRY, SUN_AT_GRAVE, THOUGHT_READ, THOUGHT_SONG, ...FISHING_AWARDS, DESERT_CROSSING, STORY_COMPLETE, TALON_CLEAN, DAMPE_CLEAN, BEAN_RIDE, LIKE_LIKE_RECOVER, COURSE_CLEAN, COURSE_BEST, GALLERY_PERFECT, GALLERY_EXPERT, BOWLING_FIRST_TRY, HALL_ALL_TRIALS, STONES_CLEAN, SAGES_CLEAN, SAGES_NO_RECOVERY, TIME_CLEAN, TIME_NO_SHOPPING, KNIFE_BREAK, BEAMOS_BOMB, ANUBIS_FIRE, FREEZARD_THAW, GOSSIP_FLATTEN, GOSSIP_ROCKET, TIME_BLOCK_MOVE, POND_HAT_RETURN, CUCCO_GLIDE, REDEAD_SONG, OCTOROK_REFLECT, DEKU_REFLECT, GOHMA_EGGS, FLOORMASTER_FAMILY, WALLMASTER_ESCAPE, FLARE_DANCER, ...SAVED_SETS.map(({ id }) => id), ...JOURNEY_AWARDS, ...INTERACTIONS, GROTTOS_ALL, GOSSIP_ALL, ...ARCHERY_AWARDS, ...MASTERY]);
+  const implemented = new Set([...RULES.map((rule) => rule.id), ...BOTTLE_HANDOVERS.map(source => source.id), ...HEART_PIECE_AWARDS, ...ENCOUNTER_RULES.map(({ id }) => id), LAB_DIVE, MILK_COW_SONG, CUCCO_REVENGE, CASTLE_WINDOW, BUTTERFLY_FAIRY, SUN_AT_GRAVE, THOUGHT_READ, THOUGHT_SONG, ...FISHING_AWARDS, DESERT_CROSSING, STORY_COMPLETE, TALON_CLEAN, DAMPE_CLEAN, BEAN_RIDE, LIKE_LIKE_RECOVER, COURSE_CLEAN, COURSE_BEST, GALLERY_PERFECT, GALLERY_EXPERT, BOWLING_FIRST_TRY, HALL_ALL_TRIALS, STONES_CLEAN, SAGES_CLEAN, SAGES_NO_RECOVERY, TIME_CLEAN, TIME_NO_SHOPPING, KNIFE_BREAK, BEAMOS_BOMB, ANUBIS_FIRE, FREEZARD_THAW, GOSSIP_FLATTEN, GOSSIP_ROCKET, TIME_BLOCK_MOVE, POND_HAT_RETURN, CUCCO_GLIDE, REDEAD_SONG, OCTOROK_REFLECT, DEKU_REFLECT, GOHMA_EGGS, FLOORMASTER_FAMILY, WALLMASTER_ESCAPE, FLARE_DANCER, ...SAVED_SETS.map(({ id }) => id), ...JOURNEY_AWARDS, ...INTERACTIONS, GROTTOS_ALL, GOSSIP_ALL, ...ARCHERY_AWARDS, ...FEATS, ...MASTERY]);
   try {
     if (applyAchievementReset(global)) log.info("HA achievement reset applied before detector initialization");
     for (const id of implemented) {

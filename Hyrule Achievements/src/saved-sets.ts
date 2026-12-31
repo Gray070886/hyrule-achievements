@@ -223,6 +223,10 @@ export const SAVED_SETS: readonly SavedSet[] = [
   { id: "six_trials", members: ["Forest", "Fire", "Water", "Shadow", "Spirit", "Light"].map(trial => flag("InsideGanonCastle_Dungeon_BarrierRemove_" + trial)) },
   { id: "gerudo_pass", members: [flag("IsGet.Item_Token_Gerudo")] },
   { id: "epona_leap", members: [flag("HavePlayedEvent.GerudoValley_Field_HorseJump")] },
+  { id: "owl_splash", members: [flag("HavePlayedEvent.Dm_LakeHrl_0011")] },
+  { id: "castle_caught", members: [flag("HyruleCastle_IsKickOut")] },
+  { id: "castle_bribe", members: [flag("Npc_Hylia_Soldier_009_Child_OpenTheGate")] },
+  { id: "malon_mama", members: [flag("Npc_Hylia_Malon_Adult_Singing")] },
   // Any one of the ten patches, with a bug let loose on it.
   { id: "bug_gardener", at: 1, members: [
     "DeathMountainCrater", "DeathMountainTrail", "DesertColossus", "GerudoValley", "Graveyard",

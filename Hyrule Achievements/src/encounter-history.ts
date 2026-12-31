@@ -1,7 +1,9 @@
 import { MINIBOSS_GROUPS, type ActorEncounterStart } from "./miniboss-routes.ts";
 // Shared full-encounter history, driven by authored start and terminal receipts.
+// "lens" and "sword" ask for a `foul`: 1 on the update where it was used.
+export type Restriction = "recovery" | "tunic" | "lens" | "sword";
 export type EncounterRule = { id: string; map: string; start?: string; actorStart?: ActorEncounterStart; victory: string; finishing?: string;
-  falling?: true; restriction?: "recovery" | "tunic"; victoryBool?: true };
+  falling?: true; restriction?: Restriction; victoryBool?: true };
 
 export const ENCOUNTER_RULES: readonly EncounterRule[] = [
   { id: "gohma_no_damage", map: "InsideTheDekuTree", start: "Gohma_IsLightingForBattle",
@@ -22,6 +24,10 @@ export const ENCOUNTER_RULES: readonly EncounterRule[] = [
     falling: true, victory: "DefeatedEnemyNum.Enemy_DungeonBoss_Morpha" },
   { id: "bongo_no_damage", map: "ShadowTemple", start: "ShadowTemple_Level_StartBossBattle",
     victory: "DefeatedEnemyNum.Enemy_DungeonBoss_BongoBongo" },
+  { id: "bongo_no_lens", map: "ShadowTemple", start: "ShadowTemple_Level_StartBossBattle",
+    victory: "DefeatedEnemyNum.Enemy_DungeonBoss_BongoBongo", restriction: "lens" },
+  { id: "dodongo_no_sword", map: "DodongoCavern", start: "Enemy_DungeonBoss_Dodongo_BossAppear",
+    victory: "DefeatedEnemyNum.Enemy_DungeonBoss_Dodongo", finishing: "DodongoCavern_BossGroundChange", restriction: "sword" },
   { id: "twinrova_no_damage", map: "SpiritTemple", start: "SageOfSpirit_BossIn",
     victory: "DefeatedEnemyNum.Enemy_DungeonBoss_Twinrova" },
   { id: "ganondorf_no_damage", map: "InsideGanonCastle", start: "InsideGanonCastle_IsBossAppearDemo",
@@ -53,14 +59,15 @@ export function matchesActorStart(rule: ActorEncounterStart, file: string, mode:
   return !!p && points.some(point => Math.hypot(p.x-point[0], p.y-point[1], p.z-point[2]) <= (rule.radius ?? 0));
 }
 
-export type EncounterSample = { start: number; victory: number; life: number; finishing?: number; armor?: string };
+export type EncounterSample = { start: number; victory: number; life: number; finishing?: number; armor?: string; foul?: number };
 
 export class EncounterHistory {
-  constructor(private readonly restriction: "damage" | "recovery" | "tunic" = "damage") {}
+  constructor(private readonly restriction: "damage" | Restriction = "damage") {}
 
   private violated(before: EncounterSample, after: EncounterSample): boolean {
     if (after.life === 0) return true;
     if (this.restriction === "tunic") return after.armor === "Armor_Adult_Goron";
+    if (this.restriction === "lens" || this.restriction === "sword") return after.foul === 1;
     return this.restriction === "damage" ? after.life < before.life : after.life > before.life;
   }
   private previous?: EncounterSample;
@@ -78,6 +85,7 @@ export class EncounterHistory {
     if (!value || ![0, 1].includes(value.start) || ![0, 1].includes(value.victory)
         || (value.finishing !== undefined && ![0, 1].includes(value.finishing))
         || !Number.isInteger(value.life) || value.life < 0
+        || ((this.restriction === "lens" || this.restriction === "sword") && ![0, 1].includes(value.foul ?? -1))
         || (this.restriction === "tunic" && !(this.pending && value.victory === 1)
           && !["Armor_Adult_Normal", "Armor_Adult_Goron", "Armor_Adult_Zora"].includes(value.armor ?? ""))) {
       this.reset();

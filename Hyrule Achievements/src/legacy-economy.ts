@@ -26,6 +26,7 @@ const GEM_TIERS: Readonly<Record<number, readonly string[]>> = {
     "tektite_flip", "cucco_well",
     "rain_sprout", "mind_reader", "bug_gardener", "mask_gravekeeper",
     "daybreak_web",
+    "link_bed", "shield_burn", "castle_caught",
   ],
   10: [
     "defeat_ganondorf", "defeat_ganon", "defeat_dark_link", "defeat_iron_knuckle", "defeat_dinolfos", "defeat_white_wolfos", "farore_wind",
@@ -41,6 +42,7 @@ const GEM_TIERS: Readonly<Record<number, readonly string[]>> = {
     "repair_sign", "gossip_stretch",
     "epona_leap",
     "ruto_carry",
+    "gohma_stick", "bomb_three", "stalchildren_ten", "guay_leader", "epona_shot", "pots_100", "steps_10000", "beehives_all", "fairy_revival", "gerudo_jailbreak", "talon_dream", "malon_mama", "owl_splash",
   ],
   20: [
     "story_complete", "biggoron_sword", "golden_scale", "largest_wallet", "tokens_50", "heart_pieces_24", "max_hearts", "bottle_poe", "big_poes",
@@ -56,6 +58,7 @@ const GEM_TIERS: Readonly<Record<number, readonly string[]>> = {
     "big_poes_field", "map_visited", "side_quests_all", "bowling_third_prize", "archery_heart",
     "songs_microphone_all", "enemies_500",
     "grottos_all", "gossip_all",
+    "volvagia_hammer", "dark_link_unfair", "dodongo_no_sword", "din_five", "link_cow", "castle_bribe", "bottle_phantom",
   ],
   50: [
     "tokens_75", "heart_pieces_all", "all_equipment", "ganon_no_healing", "gallery_expert_clean", "fishing_regular_loach", "trial_time",
@@ -64,10 +67,12 @@ const GEM_TIERS: Readonly<Record<number, readonly string[]>> = {
     "iron_knuckle_no_damage", "dark_link_no_damage", "phantom_three_hearts", "volvagia_three_hearts", "morpha_three_hearts", "bongo_three_hearts",
     "twinrova_three_hearts", "ganondorf_three_hearts", "dark_link_three_hearts", "iron_knuckle_three_hearts",
     "archery_no_miss", "archery_all_targets",
+    "bongo_no_lens", "bottle_ganondorf",
   ],
   100: [
     "tokens_100", "ganon_no_damage", "ganon_three_hearts", "trial_sages_clean", "trial_time_clean",
     "chests_all", "mastery_untouched", "mastery_courage", "mastery_legacy",
+    "no_map_story",
   ],
 };
 export const GEM_VALUES: ReadonlyMap<string, number> = new Map(
@@ -77,7 +82,7 @@ export const GEM_TOTAL = [...GEM_VALUES.values()].reduce((sum, value) => sum + v
 
 // Every gem has a purpose: the prices below and this reserve add up to GEM_TOTAL exactly.
 // A new item takes its price out of the reserve, so nobody's earlier purchase gets dearer.
-export const GEM_RESERVE = 2110;
+export const GEM_RESERVE = 2595;
 
 const every = (match: (id: string) => boolean) => [...GEM_VALUES.keys()].filter(match);
 export const THREE_HEARTS = every(id => id.endsWith("_three_hearts"));
@@ -102,7 +107,10 @@ export const OFFERS: Readonly<Record<string, Offer>> = {
 export const PURCHASES = "legacy.shop.purchases";
 // `owed`: rupees spent in the menu and not taken from the wallet yet. The game only lets
 // them be taken while it runs, so the bill is settled when play goes on.
-export type Purchases = { owned: readonly string[]; owed: number };
+// `bills`: the part of `owed` that belongs to one save, by its slot. Only that save pays it. What no save is
+// named for comes from an earlier version and is paid by the next one that is played, as it was then.
+export type Purchases = { owned: readonly string[]; owed: number; bills?: Readonly<Record<string, number>> };
+const amount = (value: unknown): value is number => typeof value === "number" && Number.isInteger(value) && value >= 0;
 // Throws on unfamiliar data: the shop then stops selling and leaves it untouched.
 export function readPurchases(value: Value): Purchases {
   if (value === null) return { owned: [], owed: 0 };
@@ -111,10 +119,28 @@ export function readPurchases(value: Value): Purchases {
       || !("owed" in value) || typeof value.owed !== "number" || !Number.isInteger(value.owed) || value.owed < 0) {
     throw new Error("Unrecognized shop purchases. Existing data was preserved.");
   }
-  return { owned: value.owned as string[], owed: value.owed };
+  if (!("bills" in value)) return { owned: value.owned as string[], owed: value.owed };
+  const bills = value.bills;
+  if (typeof bills !== "object" || bills === null || Array.isArray(bills) || !Object.values(bills).every(amount)) {
+    throw new Error("Unrecognized shop bills. Existing data was preserved.");
+  }
+  return { owned: value.owned as string[], owed: value.owed, bills: bills as Record<string, number> };
 }
 export function writePurchases(store: Pick<Store, "set">, purchases: Purchases): void {
-  store.set(PURCHASES, { version: 1, owned: [...purchases.owned], owed: purchases.owed });
+  store.set(PURCHASES, { version: 1, owned: [...purchases.owned], owed: purchases.owed,
+    ...(purchases.bills && Object.keys(purchases.bills).length ? { bills: { ...purchases.bills } } : {}) });
+}
+// A save that is not written yet has no slot.
+export const saveKey = (slot: number | null): string => slot === null ? "new" : String(slot);
+const billed = (purchases: Purchases): number => Object.values(purchases.bills ?? {}).reduce((sum, part) => sum + part, 0);
+export const openBill = (purchases: Purchases, key: string): number =>
+  (purchases.bills?.[key] ?? 0) + Math.max(0, purchases.owed - billed(purchases));
+export const addBill = (purchases: Purchases, key: string, rupees: number): Purchases =>
+  ({ ...purchases, owed: purchases.owed + rupees, bills: { ...purchases.bills, [key]: (purchases.bills?.[key] ?? 0) + rupees } });
+export function payBill(purchases: Purchases, key: string, paid: number): Purchases {
+  const bills = { ...purchases.bills }, own = Math.min(paid, bills[key] ?? 0);
+  if (key in bills) { bills[key] -= own; if (!bills[key]) delete bills[key]; }
+  return { owned: purchases.owned, owed: Math.max(0, purchases.owed - paid), bills };
 }
 export const spentGems = (owned: readonly string[]): number =>
   Object.entries(OFFERS).reduce((sum, [id, offer]) => sum + (owned.includes(id) ? offer.gems : 0), 0);

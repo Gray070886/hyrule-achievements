@@ -1,9 +1,9 @@
 <p align="center"><img src="images/banner.png" alt="Hyrule Achievements" width="100%"></p>
 
-<p align="center"><b>288 achievements for all of Hyrule, with their own artwork, a menu of their own, gems and a cosmetic shop.</b><br>
+<p align="center"><b>314 achievements for all of Hyrule, with their own artwork, a menu of their own, gems and a cosmetic shop.</b><br>
 A mod for the Ocarina of Time remake on <a href="https://longshot-mods.magicbean.dev/">Longshot</a>.</p>
 
-<p align="center"><a href="../../releases/latest"><b>Download</b></a> · <a href="#install">Install</a> · <a href="#the-achievements">Achievements</a> · <a href="#the-cosmetic-shop">Shop</a> · <a href="#good-to-know">Good to know</a></p>
+<p align="center"><a href="../../releases/latest"><b>Download</b></a> · <a href="#install">Install</a> · <a href="#the-achievements">Achievements</a> · <a href="#the-cosmetic-shop">Shop</a> · <a href="#good-to-know">Good to know</a> · <a href="CHANGELOG.md">What's new</a></p>
 
 ---
 
@@ -24,19 +24,19 @@ Every deed in Hyrule deserves to be remembered. The mod watches your adventure, 
 </tr>
 </table>
 
-**Press the left stick** to open the menu, or **F6** while the game is paused.
+**Press the left stick** or **F6** to open the menu. You can choose another button and another key in the mod's settings.
 
 ## The achievements
 
-![Twelve of the 288 achievements](images/achievements.jpg)
+![Twelve of the 314 achievements](images/achievements.jpg)
 
 | | Category | Achievements | |
 |---|---|:---:|---|
 | <img src="images/story.jpg" width="220"> | **The Hero's Journey** | 38 | The deeds that shape destiny: the story, its songs and its great bosses |
 | <img src="images/equipment.jpg" width="220"> | **The Hero's Arsenal** | 31 | The tools of a legendary hero |
-| <img src="images/exploration.jpg" width="220"> | **Beyond the Horizon** | 81 | Side quests, minigames, odd ideas and plenty of secrets |
-| <img src="images/collectibles.jpg" width="220"> | **Treasures of Hyrule** | 54 | Chests, Skulltula tokens, heart pieces and everything else worth collecting |
-| <img src="images/challenges.jpg" width="220"> | **Trials of Courage** | 84 | Win without taking damage, win with three hearts, and other tests of skill |
+| <img src="images/exploration.jpg" width="220"> | **Beyond the Horizon** | 93 | Side quests, minigames, odd ideas and plenty of secrets |
+| <img src="images/collectibles.jpg" width="220"> | **Treasures of Hyrule** | 55 | Chests, Skulltula tokens, heart pieces and everything else worth collecting |
+| <img src="images/challenges.jpg" width="220"> | **Trials of Courage** | 97 | Win without taking damage, with three hearts or in the strangest ways, and other tests of skill |
 
 **All of them can be earned in a single playthrough.** A few can be missed, and the secret ones only show themselves once you find them.
 
@@ -92,6 +92,7 @@ The achievements mod needs the cosmetics mod, so please install both. You need L
 - Grottos, Gossip Stones, warp songs and microphone songs count from the moment you install the mod.
 - Two achievements need a microphone, and so does The Hero's Legacy, the award for earning everything.
 - The game pauses while the menu is open. You can turn that off in the mod's settings.
+- **Coming from 1.2?** Update both mods. Your achievements, gems and looks stay as they are.
 - Mods that replace the models of Link, the Master Sword or the Hylian Shield can clash with the cosmetics.
 
 ## Found a problem?

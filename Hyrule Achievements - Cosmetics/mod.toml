@@ -1,6 +1,6 @@
 id = "gray/hyrule-achievements-cosmetics"
 name = "Hyrule Achievements - Cosmetics"
-version = "1.2.1"
+version = "1.2.2"
 description = "Part of Hyrule Achievements. It puts the cosmetics you choose in the shop on Link and takes the rupees they cost. For that it changes the models and behaviour files of Link, the Master Sword, its sheath and the Hylian Shield. The colours are based on the game's own textures."
 author = "Gray"
 license = "GPL-3.0-or-later"

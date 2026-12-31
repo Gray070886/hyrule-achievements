@@ -1,16 +1,17 @@
 # Hyrule Achievements
 
-**288 achievements** for all of Hyrule, each with its own artwork, in a menu made for them: The Hero's Legacy.
+**314 achievements** for all of Hyrule, each with its own artwork, in a menu made for them: The Hero's Legacy.
 
 ## Achievements
 - Story, bosses, dungeons, songs, items, minigames, side quests and secrets
 - Treasure chests: one achievement for each of twelve dungeons, plus 50, 100 and all 179 chests
 - Collections: Fairy's Thoughts, Magic Beans, Big Poes, places on the map, grottos and Gossip Stones
 - Challenges: win without taking damage, or with only three hearts
+- Unusual wins: beat Ganondorf with a bottle, Bongo Bongo without the Lens of Truth, or Gohma with a Deku Stick
 - Every achievement can be earned in a single playthrough. A few can be missed.
 
 ## The menu
-Press the **left stick**, or **F6** while the game is paused. The game pauses while the menu is open. You can turn that off in the mod's settings.
+Press the **left stick** or **F6**. You can choose another button and another key in the mod's settings. The game pauses while the menu is open. You can turn that off there too.
 
 ## The shop
 Achievements give gems. Spend them, with rupees, on nine looks: sword glow, golden and dark sword, golden and dark shield, golden, Sheikah and Gerudo tunic, and Dark Link. The looks are in *Hyrule Achievements - Cosmetics*, which this mod needs.

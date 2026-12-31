@@ -39,3 +39,29 @@ export class DistinctLedger {
     return true;
   }
 }
+
+// A number that only grows. It is written every `every` units, so a long walk is not a write a second.
+export class StoredCount {
+  private count = 0;
+  private written = 0;
+  constructor(private readonly store: Pick<Store, "get" | "set">, private readonly key: string, private readonly every: number) {
+    const value = store.get(key);
+    if (value === null) return;
+    if (typeof value !== "object" || Array.isArray(value) || !("version" in value) || value.version !== 1
+        || !("count" in value) || typeof value.count !== "number" || !Number.isInteger(value.count) || value.count < 0) {
+      throw new Error("Unrecognized count for " + key + ". Existing progress was preserved.");
+    }
+    this.count = this.written = value.count;
+  }
+  get value(): number { return this.count; }
+  add(units: number): number {
+    this.count += units;
+    if (this.count - this.written >= this.every) this.save();
+    return this.count;
+  }
+  save(): void {
+    if (this.count === this.written) return;
+    this.store.set(this.key, { version: 1, count: this.count });
+    this.written = this.count;
+  }
+}

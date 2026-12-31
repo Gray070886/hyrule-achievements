@@ -21,6 +21,14 @@ export function bootsBare(name: string | null, active: number | null): boolean |
 export function handsBare(name: string | null): boolean | null {
   return name === null ? null : !/Adult_Gauntlet/.test(name);
 }
+// In the Hall of Memories Link's own things stay behind, yet the game still names the tunic, boots and gauntlets he
+// wore before. Only a trial (count above 0) gives him things to wear there, and it empties the stock of all others.
+// Whatever cannot be read leaves the name as it is.
+export function reallyWorn(name: string | null, read: (flag: string) => number | null): string | null {
+  if (!name || !/Goron|Zora|Boot|Gauntlet/.test(name)) return name;
+  if (read("Sequence_IsDisablePouchSyncEquipment") === 1 && read("DreamWorld_BossRushBossCount") === 0) return "";
+  return read(`PouchData.${name}.StockNum`) === 0 ? "" : name;
+}
 // The Kokiri tunic in every colour. Each has a switch for adult Link, one for the equipment screen and one for young Link.
 export const TUNICS = ["Green", "Gold", "Sheikah", "Gerudo"] as const;
 export type Tunic = typeof TUNICS[number];

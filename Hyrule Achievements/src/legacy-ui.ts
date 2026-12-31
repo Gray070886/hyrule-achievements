@@ -3,7 +3,7 @@ import { flags, pauseMenu, state, pause as pauseGame, paused as pauseChanged, up
 import { has as permissionHas, changed as permissionChanged } from "longshot/permissions";
 import { action, pad } from "longshot/input";
 import log from "longshot/log";
-import { global } from "longshot/storage";
+import { global, save } from "longshot/storage";
 import { effectiveTheme, editTheme, readTheme, themeDocument, FIELDS, GROUPS, groupFields, THEME_KEY, STUDIO_ENABLED, STUDIO_SHORTCUT, type Theme, type ThemeId, type Overrides } from "./legacy-theme.ts";
 import { after, every } from "longshot/time";
 import { Box, Text, Icon, Image, Pressable, Scroll, Window, ButtonPrompt, Fragment, h, mount, memo, useState,
@@ -13,9 +13,10 @@ import { LEGACY_CATALOG } from "./legacy-catalog.ts";
 import { requestAchievementReset } from "./achievement-reset.ts";
 import { event as modEvent, emit, running } from "longshot/mods";
 import { get as setting } from "longshot/settings";
-import { OFFERS, PURCHASES, dreamWallet, gemValue, makeWallet, readPurchases, refusal, writePurchases, type Purchases, type Wallet } from "./legacy-economy.ts";
+import { addBill, dreamWallet, gemValue, makeWallet, OFFERS, openBill, payBill, type Purchases, PURCHASES, readPurchases, refusal, saveKey, type Wallet, writePurchases } from "./legacy-economy.ts";
 import { Shop, displaced, gem, newShop, readCosmetic, COSMETICS, type ShopAction, type ShopState } from "./legacy-shop.ts";
 import { makeLegacyAudio } from "./legacy-audio.ts";
+import { chordHeld, readChord, type Chord } from "./menu-button.ts";
 
 // Modular owner-approved Batch 01 artwork; no fabricated game tabs.
 const INK = "#f6f2dc";
@@ -61,7 +62,7 @@ const holdPictures = <T>(hold: boolean, build: () => T): T => {
 };
 // Longshot's own freeze ended at the title screen after 90 seconds. Renew it well before.
 const PAUSE_RENEW_TICKS = 600; // of the 0.05 s watcher: 30 seconds
-const SHORTCUT = "legacy_menu";
+const SHORTCUT = "legacy_menu", OPEN_BUTTON = "legacy_open";
 const TITLE = "The Hero's Legacy";
 const symbols: Record<LegacyCategory["id"], IconName> = {
   story: "star", equipment: "sword", exploration: "map-pin", collectibles: "rupee", challenges: "shield",
@@ -607,7 +608,9 @@ export function installLegacy(implemented: ReadonlySet<string>, locked: Readonly
   shop.equipped = shop.equipped.map((worn, i) => worn && purchases.owned.includes(COSMETICS[i].id));
   let purse: number | null = null;
   const countPurse = () => { try { purse = dreamWallet(state().map) ? null : flags.get("PlayerStatus.CurrentRupee"); } catch { purse = null; } };
-  const wallet = (): Wallet => makeWallet(new Set([...implemented].filter(id => !locked.has(id))), purchases, purse);
+  const saveNow = (): string => { try { return saveKey(save.slot()); } catch { return saveKey(null); } };
+  const wallet = (): Wallet => makeWallet(new Set([...implemented].filter(id => !locked.has(id))),
+    { owned: purchases.owned, owed: openBill(purchases, saveNow()) }, purse);
   // Nothing is sold that cannot be seen: the cosmetics mod says whether its looks were made.
   let looks: boolean | null = null;
   const looksMissing = (): string | null => {
@@ -624,7 +627,7 @@ export function installLegacy(implemented: ReadonlySet<string>, locked: Readonly
       shop = { ...shop, asked: refused ? undefined : i, note: refused ?? `Press again to buy for ${offer.gems} gems and ${offer.rupees} rupees.` };
       return false;
     }
-    const next = { owned: [...purchases.owned, item.id], owed: purchases.owed + offer.rupees };
+    const next = addBill({ ...purchases, owned: [...purchases.owned, item.id] }, saveNow(), offer.rupees);
     try { writePurchases(global, next); }
     catch { shop = { ...shop, asked: undefined, note: "Could not save. Nothing was bought." }; return false; }
     purchases = next;
@@ -658,13 +661,13 @@ export function installLegacy(implemented: ReadonlySet<string>, locked: Readonly
   // The player chose to keep Hyrule moving: the L3 menu then holds no pause at all.
   let live = false;
   let directPause: GamePause | undefined;
-  let pauseTicks = 0, renewing: Subscription | undefined;
+  let pauseTicks = 0;
   let entrance: Entrance = "open", held = false, settling: Subscription | undefined;
   let toast: Mounted | undefined;
   let toastTimer: Subscription | undefined;
   const notices: string[] = [];
   // Keep native handles and subscriptions reachable for the mod lifetime.
-  const registrations: { blade?: Subscription; looks?: Subscription; button?: PauseMenuButton; buttonPress?: Subscription; key?: Action; keyPress?: Subscription; studioKey?: Action; studioPress?: Subscription; backWatch?: Subscription; purse?: Subscription; paid?: Subscription; directPress?: Subscription; pauseChange?: Subscription; permissionChange?: Subscription } = {};
+  const registrations: { blade?: Subscription; looks?: Subscription; button?: PauseMenuButton; buttonPress?: Subscription; key?: Action; keyPress?: Subscription; openKey?: Action; openPress?: Subscription; studioKey?: Action; studioPress?: Subscription; backWatch?: Subscription; purse?: Subscription; paid?: Subscription; directPress?: Subscription; pauseChange?: Subscription; permissionChange?: Subscription } = {};
   const safe = (operation: string, perform: () => void) => {
     try { perform(); } catch (error) { log.warn("HA Legacy UI unavailable", operation, String(error)); }
   };
@@ -676,10 +679,10 @@ export function installLegacy(implemented: ReadonlySet<string>, locked: Readonly
   // Rupees are taken by the companion, which already may change the game's values, and
   // only in play. The same bill keeps its number until it is answered, so none is paid twice.
   safe("rupee bill", () => {
-    let bill: { id: number; amount: number } | undefined, frames = 0;
+    let bill: { id: number; amount: number } | undefined, billOf = "", frames = 0;
     registrations.paid = modEvent(bladeMod + ":rupeePaid").on(id => safe("rupee receipt", () => {
       if (!bill || id !== bill.id) return;
-      const next = { ...purchases, owed: Math.max(0, purchases.owed - bill.amount) };
+      const next = payBill(purchases, billOf, bill.amount);
       if (purse !== null) purse = Math.max(0, purse - bill.amount);
       bill = undefined;
       purchases = next;
@@ -690,8 +693,10 @@ export function installLegacy(implemented: ReadonlySet<string>, locked: Readonly
       const game = state();
       if (game.mode !== "play" || game.loading || directPause || dreamWallet(game.map) || ++frames % 30 !== 0) return;
       if (live && window?.isOpen) countPurse();
-      if (purchases.owed <= 0 || !running(bladeMod)) return;
-      bill ??= { id: Date.now(), amount: purchases.owed };
+      const now = saveNow(), due = openBill(purchases, now);
+      if (bill && billOf !== now) bill = undefined;
+      if (due <= 0 || !running(bladeMod)) return;
+      if (!bill) { bill = { id: Date.now(), amount: due }; billOf = now; }
       emit("rupeeBill", bill);
     }));
   });
@@ -702,27 +707,19 @@ export function installLegacy(implemented: ReadonlySet<string>, locked: Readonly
     const lease = directPause;
     directPause = undefined;
     pauseTicks = 0;
-    renewing?.off();
-    renewing = undefined;
     live = false;
     if (lease) safe("direct pause release", () => lease.release());
   };
-  // Hand the freeze back for an instant and take it again, so no single hold gets old.
-  // The window stays open and `directPause` stays set, so nothing treats this as leaving.
+  // Take a new freeze first and hand the old one back after it: no hold gets old, and the world never moves in between.
   const renewDirectPause = () => {
     const lease = directPause;
-    if (!lease || renewing) return;
+    if (!lease) return;
     pauseTicks = 0;
-    renewing = after(0.05, () => {
-      renewing = undefined;
-      safe("direct pause renewal", () => {
-        if (!directPause) return;
-        try { directPause = pauseGame(); }
-        catch (error) { dismiss("pause renewal failed"); throw error; }
-        log.info("HA Legacy pause renewed", "seconds open", Math.round((Date.now() - openedAt) / 1000));
-      });
+    safe("direct pause renewal", () => {
+      directPause = pauseGame();
+      lease.release();
+      log.info("HA Legacy pause renewed", "seconds open", Math.round((Date.now() - openedAt) / 1000));
     });
-    lease.release();
   };
   const settle = () => { settling?.off(); settling = undefined; held = false; };
   const menuPaused = () => {
@@ -993,16 +990,46 @@ export function installLegacy(implemented: ReadonlySet<string>, locked: Readonly
       throw error;
     }
   });
+  // The controller button the player chose for the menu, read from its setting whenever it is needed. Null: none.
+  let chord: Chord = readChord("ls"), chordText: unknown = "ls", openKeyName: unknown = null;
+  const readButton = () => {
+    try {
+      const value: unknown = setting(OPEN_BUTTON);
+      if (typeof value !== "object" || value === null) return;
+      const text: unknown = "pad" in value ? value.pad : null;
+      openKeyName = "key" in value ? value.key : null;
+      if (text !== chordText) { chordText = text; chord = readChord(text); }
+    } catch { /* The last known button stays. */ }
+  };
+  // A key, in play or in the game's own pause.
+  const pressed = () => {
+    if (paused()) open("shortcut");
+    else openDirect();
+  };
   safe("shortcut registration", () => {
     if (!has("input.action")) return;
     const key = action(SHORTCUT);
     try {
-      registrations.keyPress = key.pressed.on(() => safe("shortcut press", () => {
-        // F6 keeps its existing native-pause-only behavior.
-        if (paused()) open("shortcut");
-      }));
+      registrations.keyPress = key.pressed.on(() => safe("shortcut press", pressed));
       registrations.key = key;
       log.info("HA Legacy shortcut registered");
+    } catch (error) {
+      key.release();
+      throw error;
+    }
+  });
+  safe("menu button registration", () => {
+    if (!has("input.action")) return;
+    const key = action(OPEN_BUTTON);
+    try {
+      registrations.openPress = key.pressed.on(() => safe("menu button press", () => {
+        // Controller buttons are left to the direct input below: here counts only a key, or a button the controller's state does not name.
+        readButton();
+        if (openKeyName === null && (chordText === null || chord !== null)) return;
+        if (has("input.pad.state") && Object.values(pad.state().buttons).some(down => down)) return;
+        pressed();
+      }));
+      registrations.openKey = key;
     } catch (error) {
       key.release();
       throw error;
@@ -1011,7 +1038,7 @@ export function installLegacy(implemented: ReadonlySet<string>, locked: Readonly
   safe("direct shortcut registration", () => {
     if (!has("input.pad.state") || !has("game.update") || !has("game.pause") || !has("permissions.has") || !has("time.every")) return;
     // The pinned runtime does not dispatch the controller-only manifest action.
-    // Read the existing input.read snapshot. L3 opens from live gameplay,
+    // Read the existing input.read snapshot. The chosen button (L3) opens from live gameplay,
     // or explicitly restores focus to an existing regular Legacy window.
     let l3Armed = false;
     let wasOpen = false;
@@ -1025,7 +1052,8 @@ export function installLegacy(implemented: ReadonlySet<string>, locked: Readonly
                      : current.mode !== "play" || !!directPause)) { l3Armed = false; return; }
       const input = pad.state();
       if (!input.connected) { l3Armed = false; return; }
-      if (!input.buttons.ls) { l3Armed = true; return; }
+      readButton();
+      if (!chordHeld(chord, input)) { l3Armed = true; return; }
       if (!l3Armed) return;
       l3Armed = false;
       if (isOpen) refocus();
