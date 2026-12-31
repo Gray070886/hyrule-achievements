@@ -28,7 +28,7 @@
 
 ## Fixed
 - **The game stays still while the menu is open.** It used to move for a moment, with sound, every 30 seconds.
-- **Every save has its own bill in the shop.** An open bill from one save is no longer taken from another save's rupees.
+- **New purchases are billed to the save you buy them in.** A purchase from 1.2.0 that is still unpaid is not tied to a save yet: the first save you play pays it. To avoid that, load the save you bought it in and let it pay before you update.
 - **Link keeps his arms in the Hall of Memories** when he wears the gauntlets. Special boots and the Goron and Zora tunics are fixed the same way. *(Cosmetics 1.2.2)*
 
 ## Smaller
